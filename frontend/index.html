@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Loja Scroll Infinito</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-gray-100 text-gray-800">
+    <header class="bg-blue-600 text-white text-center py-6 shadow-md">
+      <h1 class="text-2xl font-bold">🛍️ Loja Infinita</h1>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-8">
+      <div
+        id="lista-produtos"
+        class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
+      ></div>
+      <div id="loader" class="text-center py-6 text-gray-500 font-medium">
+        Carregando...
+      </div>
+    </main>
+
+    <script>
+      const lista = document.getElementById('lista-produtos');
+      const loader = document.getElementById('loader');
+      let carregando = false;
+      let offset = 0;
+      const limite = 20;
+      let fimInferior = false;
+      let fimSuperior = false;
+
+      async function carregarProdutos(direcao) {
+        if (
+          carregando ||
+          (direcao === 'baixo' && fimInferior) ||
+          (direcao === 'cima' && fimSuperior)
+        )
+          return;
+        carregando = true;
+        loader.style.display = 'block';
+
+        const novoOffset =
+          direcao === 'baixo' ? offset + limite : offset - limite;
+        if (novoOffset < 0) {
+          fimSuperior = true;
+          carregando = false;
+          return;
+        }
+
+        try {
+          const res = await fetch(
+            `/produtos?offset=${novoOffset}&limite=${limite}`
+          );
+          const data = await res.json();
+
+          if (data.produtos.length === 0) {
+            if (direcao === 'baixo') fimInferior = true;
+            if (direcao === 'cima') fimSuperior = true;
+            return;
+          }
+
+          offset = novoOffset;
+
+          // Verifica quais IDs já existem na tela
+          const idsExistentes = new Set(
+            Array.from(lista.querySelectorAll('h2')).map((h2) =>
+              parseInt(h2.textContent.replace(/[^\d]/g, ''))
+            )
+          );
+
+          // Adiciona apenas produtos que ainda não estão no DOM
+          data.produtos.forEach((p) => {
+            if (idsExistentes.has(p.id)) return;
+
+            const card = document.createElement('div');
+            card.className =
+              'bg-white rounded-xl shadow-md hover:shadow-xl transition';
+            card.innerHTML = `
+            <img src="${p.imagem}" alt="${
+              p.nome
+            }" class="w-full h-48 object-cover bg-gray-200">
+            <div class="p-4">
+              <h2 class="text-lg font-semibold text-gray-800 mb-1 truncate">Produto ${
+                p.id
+              }</h2>
+              <p class="text-blue-600 font-bold text-lg">R$ ${p.preco.toFixed(
+                2
+              )}</p>
+            </div>
+          `;
+            lista.appendChild(card);
+          });
+
+          // Reordena os cards por ID crescente
+          const cards = Array.from(lista.children);
+          cards.sort((a, b) => {
+            const idA = parseInt(
+              a.querySelector('h2').textContent.replace(/[^\d]/g, '')
+            );
+            const idB = parseInt(
+              b.querySelector('h2').textContent.replace(/[^\d]/g, '')
+            );
+            return idA - idB;
+          });
+          cards.forEach((card) => lista.appendChild(card));
+        } finally {
+          carregando = false;
+          loader.style.display = 'none';
+        }
+      }
+
+      // Scroll bidirecional
+      window.addEventListener('scroll', () => {
+        if (window.scrollY <= 200) {
+          carregarProdutos('cima');
+        }
+        if (
+          window.innerHeight + window.scrollY >=
+          document.body.offsetHeight - 300
+        ) {
+          carregarProdutos('baixo');
+        }
+      });
+
+      // Carga inicial
+      carregarProdutos('baixo');
+    </script>
+  </body>
+</html>
